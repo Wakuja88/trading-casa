@@ -224,6 +224,12 @@ const dateFmt = new Intl.DateTimeFormat('es-MX',{timeZone:'UTC',weekday:'short',
 function fmtKey(K){ const [Y,M,D] = K.split('-').map(Number); return dateFmt.format(new Date(Date.UTC(Y,M-1,D,12))).replace(/\./g,''); }
 
 /* sessions: [start, end, groupKey] in UTC ms */
+/* La BMV sigue a Nueva York: México ya no cambia de horario, así que en el verano de EE. UU. opera una hora antes */
+function adelanto(m, Y, M, D){
+  if(m.id !== 'mex') return 0;
+  const t = Date.UTC(Y, M-1, D, 18);
+  return (tzOffset('America/New_York', t) - tzOffset(m.tz, t)) - 36e5;
+}
 function sessions(m, now, extended){
   if(m.always) return [];
   const p = parts(m.tz, now);
@@ -244,6 +250,7 @@ function sessions(m, now, extended){
     if(h && !h[1]) continue;
     const close = h && h[1] ? h[1].split(':').map(Number) : null;
     const cMin = close ? close[0]*60 + close[1] : 9999;
+    const adel = adelanto(m, Y, M, D);
     const list = extended ? (m.x || []).filter(s => !close || s[0]*60 + s[1] < cMin) : m.s;
     for(const s of list){
       let [h1,m1,h2,m2] = s;
@@ -251,7 +258,7 @@ function sessions(m, now, extended){
         if(h1*60+m1 >= cMin) continue;
         if(h2*60+m2 > cMin){ h2 = close[0]; m2 = close[1]; }
       }
-      out.push([zonedToUtc(Y,M,D,h1,m1,m.tz), zonedToUtc(Y,M,D,h2,m2,m.tz), K]);
+      out.push([zonedToUtc(Y,M,D,h1,m1,m.tz) - adel, zonedToUtc(Y,M,D,h2,m2,m.tz) - adel, K]);
     }
   }
   return out.sort((a,b)=>a[0]-b[0]);
