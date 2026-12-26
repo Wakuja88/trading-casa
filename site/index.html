@@ -56,8 +56,8 @@ iframe[hidden],.ext[hidden]{display:none}
   <iframe id="f-reloj" title="Reloj de mercados" data-src="reloj.html" hidden></iframe>
   <!-- Google Apps Script: pide sesión de Google, así que la URL sola no da acceso a nadie más -->
   <iframe id="f-equity" title="Equity Journal" data-src="https://script.google.com/macros/s/AKfycbxAgsXGHgiV1YFAGfGq2tNxoqmWDxWvPEG2xsT8Uhm9-9E681M-fk9NmY-lRvZlNjw0/exec" allow="clipboard-write" hidden></iframe>
-  <!-- Vive en otro servidor de la casa. No permite iframes, así que se abre aparte; la dirección se arma en el script -->
-  <div class="ext" id="f-journal" data-name="Journal de scalping" hidden></div>
+  <!-- Vive en otro servidor de la casa y solo se deja mostrar en páginas de su mismo dominio: por IP sale un botón. La dirección se arma en el script -->
+  <iframe id="f-journal" title="Journal de scalping" allow="clipboard-write" hidden></iframe>
   <!-- Forex Factory y Coinglass bloquean iframes: en la PC se ven gracias a la extensión de Chrome; en el cel usa "Abrir aparte" -->
   <iframe id="f-calendario" title="Calendario económico" data-src="https://www.forexfactory.com/calendar" hidden></iframe>
   <iframe id="f-noticias" title="Noticias cripto" data-src="noticias.html" hidden></iframe>
@@ -71,8 +71,13 @@ iframe[hidden],.ext[hidden]{display:none}
   const KEY = 'calc-tab';
   // Journal: si entras por dominio (algo.casa.ejemplo.com) usa journal. en ese mismo dominio; si entras por IP, usa su IP
   const h = location.hostname, porDominio = h.split('.').length > 2 && !/^[\d.]+$/.test(h) && !h.endsWith('.ts.net');
-  document.getElementById('f-journal').dataset.src = porDominio
-    ? location.protocol + '//journal.' + h.split('.').slice(1).join('.') + '/' : 'http://192.168.2.29:8080/';
+  let journal = document.getElementById('f-journal');
+  if (!porDominio) {
+    const boton = Object.assign(document.createElement('div'), {id: 'f-journal', className: 'ext', hidden: true});
+    boton.dataset.name = 'Journal de scalping';
+    journal.replaceWith(boton); journal = boton;
+  }
+  journal.dataset.src = porDominio ? location.protocol + '//journal.' + h.split('.').slice(1).join('.') + '/' : 'http://192.168.2.29:8080/';
   // Si el link trae parámetros del interés compuesto (#p0=...), se los pasamos a esa pestaña
   const hash = location.hash.slice(1);
   const interesHash = hash.includes('=') ? '#' + hash : '';
@@ -84,7 +89,7 @@ iframe[hidden],.ext[hidden]{display:none}
       t.tabIndex = on ? 0 : -1;
       const f = document.getElementById('f-' + t.dataset.tab);
       if (f.classList.contains('ext')) {
-        if (!f.childElementCount) f.innerHTML = '<p>' + f.dataset.name + ' no permite mostrarse dentro de otra página.</p>' +
+        if (!f.childElementCount) f.innerHTML = '<p>' + f.dataset.name + ' no permite mostrarse aquí adentro.</p>' +
           '<a href="' + f.dataset.src + '" target="_blank" rel="noopener">Abrir ' + f.dataset.name + ' ↗</a>';
       } else if (on && !f.src) f.src = f.dataset.src + (t.dataset.tab === 'interes' ? interesHash : '');
       f.hidden = !on;
