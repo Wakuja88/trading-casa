@@ -216,6 +216,27 @@ def noticias(seccion):
         return _news[seccion]["data"]
 
 
+def leer():
+    try:
+        with open(DATA, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def guardar(lista):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=DATA_DIR, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(lista, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, DATA)  # escritura atómica: nunca queda un archivo a medias
+    except BaseException:
+        os.unlink(tmp)
+        raise
+
+
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         # El navegador revalida siempre: al actualizar index.html se ve sin Ctrl+F5
