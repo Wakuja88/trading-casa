@@ -34,6 +34,11 @@ API = "/api/escenarios"
 NEWS_API = "/api/noticias"
 NEWS_TTL = 60
 NEWS_MAX = 300
+NEWS_GUARDA = 48 * 3600  # si un medio falla, sus últimas noticias se conservan este tiempo
+# CoinDesk rechaza a ratos a los servidores: se le pide menos seguido y, si falla, se usa su feed de respaldo
+CADA = {"CoinDesk": 600}
+RESPALDO = {"CoinDesk": "https://feeds.feedburner.com/CoinDesk"}
+RESPALDO_MAX_DIAS = 3  # un respaldo sin noticias recientes no sirve
 # Cada sección es un tab. Si un feed deja de responder, se cambia aquí.
 SECCIONES = {
     "cripto": [
@@ -66,7 +71,7 @@ _OFICIAL_ALTO = re.compile(r"fomc|monetary policy|interest rates?|policy rates?|
 # Peso 3 = suele mover el mercado el mismo día; 2 = relevante; 1 = contexto.
 TEMAS = {
     "Bancos centrales": [
-        (3, r"\bfed\b|\bfomc\b|powell|federal reserve|rate (cut|hike)|interest rates?|\becb\b|lagarde|bank of japan|\bboj\b|ueda|bank of england|\bboe\b|central bank|quantitative|balance sheet"),
+        (3, r"\bfed\b|\bfomc\b|powell|federal reserve|rate (cut|hike)|interest rates?|\becb\b|lagarde|bank of japan|\bboj\b|\bueda\b|bank of england|\bboe\b|central bank|quantitative|balance sheet"),
         (2, r"\bbasis points?\b|\bdovish|\bhawkish|monetary policy|banxico|\bpboc\b"),
     ],
     "Macro": [
@@ -74,20 +79,20 @@ TEMAS = {
         (2, r"\bpmi\b|retail sales|jobless claims|consumer (confidence|sentiment)|housing starts|deficit|debt ceiling|credit rating|downgrade"),
     ],
     "Geopolítica": [
-        (3, r"\bwar\b|invasion|missile|airstrike|sanctions?|nuclear|ceasefire|military|attack"),
-        (2, r"ukraine|russia|putin|china|chinese|beijing|taiwan|xi jinping|iran|israel|gaza|north korea|middle east|nato|red sea|strait of hormuz"),
+        (3, r"\bwar\b|invasion|missile|airstrike|sanctions?|nuclear|ceasefire|military|(?<!heart )(?<!panic )\battack"),
+        (2, r"ukraine|russia|putin|china|chinese|beijing|taiwan|xi jinping|iran|israel|gaza|north korea|middle east|\bnato\b|red sea|strait of hormuz"),
     ],
     "Política": [
         (3, r"tariffs?|trade war|trade deal|executive order|government shutdown|white house"),
-        (2, r"\btrump\b|congress|senate|election|treasury secretary|bessent|regulation|\bsec\b|antitrust"),
+        (2, r"\btrump\b|congress|senate|\belections?\b|treasury secretary|bessent|regulation|\bsec\b|antitrust"),
     ],
     "Negocios": [
         (3, r"earnings|guidance|bankruptcy|default|layoffs|merger|acquisition|takeover|\bipo\b"),
-        (2, r"nvidia|apple|microsoft|tesla|amazon|alphabet|google|\bmeta\b|openai|jpmorgan|goldman|blackrock|wall street|s&p 500|nasdaq|dow jones|stocks?|market rally|sell-?off"),
+        (2, r"nvidia|\bapple\b|microsoft|tesla|amazon|alphabet|google|\bmeta\b|openai|jpmorgan|goldman|blackrock|wall street|s&p 500|nasdaq|dow jones|stocks?|market rally|sell-?off"),
     ],
     "Energía y metales": [
         (3, r"\boil\b|crude|\bopec\b|\bgold\b|\bsilver\b"),
-        (2, r"natural gas|brent|\bwti\b|copper|commodit|precious metals?"),
+        (2, r"natural gas|\bbrent\b|\bwti\b|copper|commodit|precious metals?"),
     ],
     "Cripto": [
         (2, r"bitcoin|crypto|stablecoin|ethereum|\betf\b"),
@@ -96,18 +101,19 @@ TEMAS = {
 _TEMAS_RE = {t: [(w, re.compile(rx, re.I)) for w, rx in reglas] for t, reglas in TEMAS.items()}
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _news = {}  # sección -> {"t": epoch, "data": dict}
+_feeds = {}  # url -> {"t": último intento, "ok": última vez que respondió, "items": [...], "error": str|None}
 _news_lock = threading.Lock()
 
 
 def _clasificar(item):
-    """Agrega temas y una puntuación de impacto a la noticia."""
+    """Agrega temas e impacto. Alto = tiene una palabra de peso 3; juntar varias relevantes no la vuelve alta."""
     texto = item["titulo"] + " " + item["resumen"]
     temas, score = [], 0
     for tema, reglas in _TEMAS_RE.items():
         peso = max((w for w, rx in reglas if rx.search(texto)), default=0)
         if peso:
             temas.append(tema)
-            score += peso
+            score = max(score, peso)
     if item["fuente"] in OFICIALES:
         score = 3 if _OFICIAL_ALTO.search(texto) else 1
         temas = ["Bancos centrales"] + [t for t in temas if t != "Bancos centrales"]
@@ -169,15 +175,44 @@ def _parsear(fuente, raw):
     return out
 
 
+def _pedir(fuente, url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        items = _parsear(fuente, r.read(5 * 1024 * 1024))
+    if not items:
+        raise ValueError("el feed llegó vacío")
+    return items
+
+
+def _pedir_respaldo(fuente):
+    items = _pedir(fuente, RESPALDO[fuente])
+    if max(i["fecha"] or 0 for i in items) < (time.time() - RESPALDO_MAX_DIAS * 86400) * 1000:
+        raise ValueError("el respaldo no tiene noticias recientes")
+    return items
+
+
 def _bajar(fuente_url):
+    """Actualiza un feed y regresa (fuente, su registro en _feeds)."""
     fuente, url = fuente_url
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*"})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            items = _parsear(fuente, r.read(5 * 1024 * 1024))
-        return fuente, items, None
-    except Exception as e:  # un medio caído no debe tumbar a los demás
-        return fuente, [], f"{type(e).__name__}: {e}"[:160]
+    f = _feeds.setdefault(url, {"t": 0, "ok": 0, "items": [], "error": None})
+    ahora = time.time()
+    if ahora - f["t"] < CADA.get(fuente, 0):
+        return fuente, f
+    f["t"] = ahora
+    try:  # un medio caído no debe tumbar a los demás
+        try:
+            items = _pedir(fuente, url)
+        except Exception as e:
+            f["error"] = f"{type(e).__name__}: {e}"[:160]
+            if fuente not in RESPALDO:
+                raise
+            items = _pedir_respaldo(fuente)
+        f.update(items=items, ok=ahora, error=None)
+    except Exception as e:
+        f["error"] = f["error"] or f"{type(e).__name__}: {e}"[:160]
+        if ahora - f["ok"] > NEWS_GUARDA:
+            f["items"] = []
+    return fuente, f
 
 
 def noticias(seccion):
@@ -191,13 +226,15 @@ def noticias(seccion):
         with ThreadPoolExecutor(max_workers=len(feeds)) as ex:
             resultados = list(ex.map(_bajar, feeds))
         vistos, todas, fuentes = set(), [], {}
-        for fuente, items, err in resultados:
-            f = fuentes.setdefault(fuente, {"nombre": fuente, "ok": False, "total": 0, "error": None})
-            if err is None:
+        for fuente, r in resultados:
+            f = fuentes.setdefault(fuente, {"nombre": fuente, "ok": False, "total": 0, "error": None, "ultimo": None})
+            if r["error"] is None:
                 f["ok"] = True
-            elif not f["ok"]:
-                f["error"] = err
-            for it in items:
+            else:
+                f["error"] = r["error"]
+            if r["ok"]:
+                f["ultimo"] = max(f["ultimo"] or 0, int(r["ok"] * 1000))
+            for it in r["items"]:
                 if it["link"] not in vistos:
                     vistos.add(it["link"])
                     todas.append(_clasificar(it))
@@ -208,12 +245,8 @@ def noticias(seccion):
         todas.sort(key=lambda x: x["fecha"] or 0, reverse=True)
         data = {"actualizado": int(time.time() * 1000), "seccion": seccion,
                 "fuentes": list(fuentes.values()), "noticias": todas[:NEWS_MAX]}
-        # Si todo falló, se sigue mostrando lo último bueno
-        if todas or not cache:
-            _news[seccion] = {"t": time.time(), "data": data}
-        else:
-            cache["data"]["fuentes"], cache["t"] = data["fuentes"], time.time()
-        return _news[seccion]["data"]
+        _news[seccion] = {"t": time.time(), "data": data}
+        return data
 
 
 def leer():

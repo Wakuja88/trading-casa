@@ -141,7 +141,7 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
       b.onclick = () => { filtro=nm; guardar('fuente', nm); chips(); lista(); };
       c.append(b);
     });
-    const caidos = data.fuentes.filter(f=>!f.ok).map(f=>f.nombre);
+    const caidos = data.fuentes.filter(f=>!f.ok).map(f=>f.nombre + (f.ultimo ? ' (último dato: ' + (diaKey.format(f.ultimo)===diaKey.format(Date.now()) ? '' : etiquetaDia(f.ultimo).toLowerCase() + ' ') + hora.format(f.ultimo) + ')' : ''));
     $('aviso').textContent = caidos.length ? 'Sin respuesta ahora: ' + caidos.join(', ') + '. Se reintenta solo.' : '';
   }
 
