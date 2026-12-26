@@ -25,7 +25,7 @@ input[type=search]{flex:1 1 240px;min-width:0;padding:9px 12px;font:inherit;colo
 input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .chips button{font:inherit;font-size:.85rem;font-weight:600;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer}
-.chips button[aria-pressed="true"]{color:#fff;background:var(--accent);border-color:var(--accent)}
+.chips button[aria-pressed="true"]{color:var(--panel);background:var(--accent);border-color:var(--accent)}
 .chips .n{font-weight:400;opacity:.8}
 .aviso{font-size:.85rem;color:var(--warn);margin:4px 0 8px}
 .dia{font-size:.8rem;font-weight:700;color:var(--muted);margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
@@ -46,11 +46,13 @@ li.fresh{background:color-mix(in srgb,var(--new) 9%,transparent);border-radius:8
 select{font:inherit;font-size:.85rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .seg button{font:inherit;font-size:.85rem;font-weight:600;color:var(--muted);background:var(--panel);border:0;padding:5px 12px;cursor:pointer}
-.seg button[aria-pressed="true"]{color:#fff;background:var(--accent)}
+.seg button[aria-pressed="true"]{color:var(--panel);background:var(--accent)}
 .filtros label{font-size:.85rem;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.filtros label[hidden]{display:none}
 .tags{display:inline-flex;flex-wrap:wrap;gap:4px}
 .tag{font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .alto{color:var(--hot);font-weight:700}
+.medio{color:var(--ink);font-weight:700}
 li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
 </style>
 </head>
@@ -63,13 +65,13 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
   <div class="top">
     <input type="search" id="q" placeholder="Buscar: BTC, ETF, SEC, Fed…" aria-label="Buscar en titulares">
   </div>
-  <div class="filtros" id="filtrosMundo" hidden>
+  <div class="filtros">
     <div class="seg" role="group" aria-label="Importancia">
       <button type="button" data-imp="alto">Alto impacto</button>
       <button type="button" data-imp="relevante">Relevantes</button>
       <button type="button" data-imp="todo">Todo</button>
     </div>
-    <label>Medio <select id="medio" aria-label="Filtrar por medio"></select></label>
+    <label id="filtroMedio" hidden>Medio <select id="medio" aria-label="Filtrar por medio"></select></label>
   </div>
   <div class="chips" id="chips" role="group" aria-label="Filtrar"></div>
   <div class="aviso" id="aviso"></div>
@@ -90,17 +92,17 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
   const guardar = (k, v) => { try { localStorage.setItem(K(k), v); } catch(e) {} };
   let data = null, vistos = null, frescos = new Set();
   let filtro = leer('fuente', 'Todos');          // cripto: medio · mundo: tema
-  let imp = leer('impacto', 'relevante');        // solo mundo
+  let imp = leer('impacto', MUNDO ? 'relevante' : 'todo');
   let medio = leer('medio', 'Todos');            // solo mundo
   if (MUNDO) {
     document.title = 'Noticias del mundo';
     document.querySelector('h1').textContent = 'Noticias del mundo';
     $('q').placeholder = 'Buscar: Fed, tariffs, China, oil, Nvidia…';
-    $('filtrosMundo').hidden = false;
-    document.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => { imp = b.dataset.imp; guardar('impacto', imp); chips(); lista(); });
+    $('filtroMedio').hidden = false;
     $('medio').onchange = e => { medio = e.target.value; guardar('medio', medio); chips(); lista(); };
   }
-  const pasaImp = n => !MUNDO || imp === 'todo' || (imp === 'alto' ? n.impacto === 'alto' : n.impacto !== 'bajo');
+  document.querySelectorAll('[data-imp]').forEach(b => b.onclick = () => { imp = b.dataset.imp; guardar('impacto', imp); if (data) { chips(); lista(); } });
+  const pasaImp = n => imp === 'todo' || (imp === 'alto' ? n.impacto === 'alto' : n.impacto !== 'bajo');
   const pasaMedio = n => !MUNDO || medio === 'Todos' || n.fuente === medio;
 
   function hace(ms){
@@ -121,8 +123,8 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
   function chips(){
     const c = $('chips'); c.textContent='';
     let nombres, cuenta;
+    document.querySelectorAll('[data-imp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.imp === imp));
     if (MUNDO) {
-      document.querySelectorAll('[data-imp]').forEach(b => b.setAttribute('aria-pressed', b.dataset.imp === imp));
       const sel = $('medio'); sel.textContent='';
       ['Todos', ...data.fuentes.map(f=>f.nombre)].forEach(nm => { const o=el('option',null,nm); o.value=nm; sel.append(o); });
       if (![...sel.options].some(o=>o.value===medio)) medio='Todos';
@@ -132,7 +134,7 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
       cuenta = nm => nm==='Todos' ? base.length : base.filter(n => (n.temas||[]).includes(nm)).length;
     } else {
       nombres = ['Todos', ...data.fuentes.map(f=>f.nombre)];
-      cuenta = nm => nm==='Todos' ? data.noticias.length : data.noticias.filter(n=>n.fuente===nm).length;
+      cuenta = nm => data.noticias.filter(n => pasaImp(n) && (nm==='Todos' || n.fuente===nm)).length;
     }
     if (!nombres.includes(filtro)) filtro='Todos';
     nombres.forEach(nm => {
@@ -157,14 +159,15 @@ li.imp-alto{border-left:3px solid var(--hot);padding-left:8px}
       const ms = n.fecha || data.actualizado;
       const d = etiquetaDia(ms);
       if (d !== diaActual){ diaActual=d; cont.append(el('div','dia',d)); ul=el('ul'); cont.append(ul); }
-      const li = el('li', [frescos.has(n.link)?'fresh':'', MUNDO && n.impacto==='alto'?'imp-alto':''].join(' ').trim() || null);
+      const li = el('li', [frescos.has(n.link)?'fresh':'', n.impacto==='alto'?'imp-alto':''].join(' ').trim() || null);
       li.append(el('div','hora', n.fecha ? hora.format(n.fecha) : '–'));
       const cuerpo = el('div');
       const meta = el('div','meta'); meta.append(el('span','src',n.fuente));
       const h = n.fecha ? hace(n.fecha) : ''; if (h) meta.append(el('span',null,h));
-      if (MUNDO && n.impacto==='alto') meta.append(el('span','alto','Alto impacto'));
+      if (n.impacto==='alto') meta.append(el('span','alto','▲ Alto impacto'));
+      else if (n.impacto==='medio') meta.append(el('span','medio','Medio impacto'));
       if (frescos.has(n.link)) meta.append(el('span','nuevo','● nuevo'));
-      if (MUNDO && (n.temas||[]).length) { const t=el('span','tags'); n.temas.forEach(x=>t.append(el('span','tag',x))); meta.append(t); }
+      if ((n.temas||[]).length) { const t=el('span','tags'); n.temas.forEach(x=>t.append(el('span','tag',x))); meta.append(t); }
       const a = el('a',null,n.titulo); a.href=n.link; a.target='_blank'; a.rel='noopener';
       cuerpo.append(meta, a); li.append(cuerpo);
       if (n.resumen && n.resumen !== n.titulo) li.append(el('div','res',n.resumen));

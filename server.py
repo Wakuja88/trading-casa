@@ -98,11 +98,64 @@ TEMAS = {
         (2, r"bitcoin|crypto|stablecoin|ethereum|\betf\b"),
     ],
 }
-_TEMAS_RE = {t: [(w, re.compile(rx, re.I)) for w, rx in reglas] for t, reglas in TEMAS.items()}
+# Noticias cripto: aquí "bitcoin" sale en todo, así que el peso 3 pide un hecho (un hackeo grande, un movimiento fuerte), no solo un nombre.
+_ATAQUE = r"\b(hack(s|ed|ers?|ing)?|exploit(s|ed)?|stolen|stole|steals?|thefts?|drain(s|ed)?|breach(es|ed)?)\b"
+_GRANDE = r"(\bbillion\b|\$\d{3,}(\.\d+)?\s?(m|million)\b|\b(binance|coinbase|kraken|okx|bybit|bitfinex|tether|circle|ledger|metamask|lido|aave|uniswap)\b)"
+_MONEDA = r"\b(bitcoin|btc|ether|ethereum|eth|crypto market)\b"
+_AUTORIDAD = r"\b(sec|cftc|treasury|congress|senate|house|white house|supreme court|judge|trump|doj)\b"
+TEMAS_CRIPTO = {
+    "Seguridad": [(3, rf"^(?!.*(\brecover|data breach))(?=.*{_ATAQUE})(?=.*{_GRANDE})"), (2, _ATAQUE + r"|ponzi|scams?\b|phishing|rug pull")],
+    "Precio": [
+        (3, rf"(?=.*{_MONEDA})(?=.*\b(crash(es|ed)?|plunges?|plummets?|tumbles?|slumps?|surges?|soars?|(all-time|record) (high|low)|taps|breaks|falls? below|drops? below|tops)\b)|\bliquidations?\b|\bliquidated\b"),
+        (2, rf"(?=.*{_MONEDA})(?=.*\b(rally|rall(ies|ying)|gains|jumps?|slides?|falls?|drops?|nears?|near|holds?|climbs?|rebounds?|bottom)\b)|\bwhales?\b|satoshi"),
+    ],
+    "ETF": [(3, r"(?=.*\b(bitcoin|btc|ether|ethereum|eth|spot)\b)(?=.*\betfs?\b)(?=.*\b(inflows?|outflows?|draws?|shed|lose|bleed|approv(es|ed|al)|rejects?|record)\b)"), (2, r"\betfs?\b")],
+    "Regulación": [
+        (3, rf"(?=.*{_AUTORIDAD})(?=.*\b(approv(es|ed)|finaliz(es|ed)|sues?|charges|bans?|pass(es|ed)|confirms|rejects|blocks|vetoes|signs)\b)|\bexecutive order\b"),
+        (2, r"\b(sec|cftc|occ|doj|fca|mica|lawmakers?|senate|congress|court|judge|lawsuit|sues|sanction(s|ed)?|prosecutors)\b|regulat|genius act|clarity act|stablecoin rules|signs law|\bbans?\b|crackdown|china.*mining"),
+    ],
+    "Macro": [
+        (3, r"\bfed\b|\bfomc\b|powell|rate (cuts?|hikes?)|interest rates?|\bcpi\b|inflation|payrolls?|jobs report|tariffs?|trade (war|truce|deal)|recession"),
+        (2, r"\btrump\b|global tensions|\bwar\b|treasury|\bstocks\b"),
+    ],
+    "Empresas": [
+        (3, r"bankruptcy|insolven|(halts?|pauses?|suspends?|freezes?) withdrawals|depegs?\b|loses (its )?peg"),
+        (2, r"\b(strategy|microstrategy|saylor|binance|coinbase|kraken|tether|circle|blackrock|bitmine|galaxy digital|grayscale|robinhood|bitgo)\b|acquisition|merger|shut down"),
+    ],
+    "Tecnología": [(2, r"quantum|hard fork|\bupgrades?\b|validators?|mainnet|outage")],
+}
+# Recuentos, listas y guías: no son noticia del momento
+_RESUMEN = re.compile(r"^the year in|year in data|a year of|of the year|^morning minute|here.s what happened|^how to|\btop \d+|\b\d+ (of the )?(biggest|best|standout|unsettling|charts)|best[- ]performing|most[- ]hyped|roundup|^the best|biggest (crypto )?stories", re.I)
+
+
+def _compila(temas):
+    return {t: [(w, re.compile(rx, re.I)) for w, rx in reglas] for t, reglas in temas.items()}
+
+
+_TEMAS_RE = _compila(TEMAS)
+_CRIPTO_RE = _compila(TEMAS_CRIPTO)
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 _news = {}  # sección -> {"t": epoch, "data": dict}
 _feeds = {}  # url -> {"t": último intento, "ok": última vez que respondió, "items": [...], "error": str|None}
 _news_lock = threading.Lock()
+
+
+def _clasificar_cripto(item):
+    """Alto solo si el hecho está en el titular; si solo se menciona en el resumen, queda en medio."""
+    temas, score = [], 0
+    for tema, reglas in _CRIPTO_RE.items():
+        peso = max((w for w, rx in reglas if rx.search(item["titulo"])), default=0)
+        if peso:
+            temas.append(tema)
+        elif any(w == 3 and rx.search(item["resumen"]) for w, rx in reglas):
+            peso = 2
+            temas.append(tema)
+        score = max(score, peso)
+    if _RESUMEN.search(item["titulo"]):
+        score = 0
+    item["temas"] = temas
+    item["impacto"] = "alto" if score >= 3 else ("medio" if score else "bajo")
+    return item
 
 
 def _clasificar(item):
@@ -237,7 +290,7 @@ def noticias(seccion):
             for it in r["items"]:
                 if it["link"] not in vistos:
                     vistos.add(it["link"])
-                    todas.append(_clasificar(it))
+                    todas.append(_clasificar_cripto(it) if seccion == "cripto" else _clasificar(it))
                     f["total"] += 1
         for f in fuentes.values():
             if f["ok"]:
