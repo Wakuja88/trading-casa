@@ -30,7 +30,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 iframe[hidden],.ext[hidden]{display:none}
 .ext{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:var(--muted)}
 .ext p{margin:0;max-width:46ch;line-height:1.5}
-.ext a{font-size:17px;font-weight:600;color:#fff;background:var(--accent);text-decoration:none;padding:12px 22px;border-radius:10px}
+.ext a{font-size:17px;font-weight:600;color:var(--bar);background:var(--accent);text-decoration:none;padding:12px 22px;border-radius:10px}
 .ext a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 </style>
 </head>
@@ -41,6 +41,7 @@ iframe[hidden],.ext[hidden]{display:none}
   <button role="tab" id="t-apalancamiento" aria-controls="f-apalancamiento" data-tab="apalancamiento">Apalancamiento</button>
   <button role="tab" id="t-reloj" aria-controls="f-reloj" data-tab="reloj">Reloj de mercados</button>
   <button role="tab" id="t-equity" aria-controls="f-equity" data-tab="equity">Equity Journal</button>
+  <button role="tab" id="t-journal" aria-controls="f-journal" data-tab="journal">Journal de scalping</button>
   <button role="tab" id="t-calendario" aria-controls="f-calendario" data-tab="calendario">Calendario económico</button>
   <button role="tab" id="t-noticias" aria-controls="f-noticias" data-tab="noticias">Noticias cripto</button>
   <button role="tab" id="t-mundo" aria-controls="f-mundo" data-tab="mundo">Noticias mundo</button>
@@ -55,6 +56,8 @@ iframe[hidden],.ext[hidden]{display:none}
   <iframe id="f-reloj" title="Reloj de mercados" data-src="reloj.html" hidden></iframe>
   <!-- Google Apps Script: pide sesión de Google, así que la URL sola no da acceso a nadie más -->
   <iframe id="f-equity" title="Equity Journal" data-src="https://script.google.com/macros/s/AKfycbxAgsXGHgiV1YFAGfGq2tNxoqmWDxWvPEG2xsT8Uhm9-9E681M-fk9NmY-lRvZlNjw0/exec" allow="clipboard-write" hidden></iframe>
+  <!-- Vive en otro servidor de la casa. No permite iframes, así que se abre aparte; la dirección se arma en el script -->
+  <div class="ext" id="f-journal" data-name="Journal de scalping" hidden></div>
   <!-- Forex Factory y Coinglass bloquean iframes: en la PC se ven gracias a la extensión de Chrome; en el cel usa "Abrir aparte" -->
   <iframe id="f-calendario" title="Calendario económico" data-src="https://www.forexfactory.com/calendar" hidden></iframe>
   <iframe id="f-noticias" title="Noticias cripto" data-src="noticias.html" hidden></iframe>
@@ -66,6 +69,10 @@ iframe[hidden],.ext[hidden]{display:none}
 (function(){
   const tabs = [...document.querySelectorAll('[data-tab]')];
   const KEY = 'calc-tab';
+  // Journal: si entras por dominio (algo.casa.ejemplo.com) usa journal. en ese mismo dominio; si entras por IP, usa su IP
+  const h = location.hostname, porDominio = h.split('.').length > 2 && !/^[\d.]+$/.test(h) && !h.endsWith('.ts.net');
+  document.getElementById('f-journal').dataset.src = porDominio
+    ? location.protocol + '//journal.' + h.split('.').slice(1).join('.') + '/' : 'http://192.168.2.29:8080/';
   // Si el link trae parámetros del interés compuesto (#p0=...), se los pasamos a esa pestaña
   const hash = location.hash.slice(1);
   const interesHash = hash.includes('=') ? '#' + hash : '';

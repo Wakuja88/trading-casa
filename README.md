@@ -8,13 +8,14 @@ Dashboard de trading en una sola página, con tabs:
 | Apalancamiento | Calculadora propia (`site/apalancamiento.html`): movimiento para la meta, liquidación, equivalencias y opciones por apalancamiento |
 | Reloj de mercados | Reloj propio (`site/reloj.html`) con horarios y festivos de las bolsas |
 | Equity Journal | Web app de Google Apps Script (pide sesión de Google) |
+| Journal de scalping | App propia en otro servidor de la casa. Se abre aparte; la dirección se arma según entres al dashboard por dominio o por IP |
 | Calendario económico | Forex Factory |
 | Noticias cripto | Página propia (`site/noticias.html`): titulares de CoinDesk, Cointelegraph, The Block, Decrypt y Bitcoin Magazine, se refresca cada minuto |
 | Noticias mundo | La misma página con `?seccion=mundo`: Fed, BCE, CNBC, MarketWatch, Financial Times, New York Times, BBC y Al Jazeera, clasificadas por tema e impacto |
 | ETF BTC | Farside, flujos de los ETF de Bitcoin |
 | Liquidaciones | Sub-tabs de Coinglass (`site/liquidaciones.html`): liquidaciones, mapa y heatmap BTC |
 
-Abrir un tab directo: `#interes`, `#apalancamiento`, `#reloj`, `#equity`, `#calendario`, `#noticias`, `#mundo`, `#etf`, `#liquidaciones`.
+Abrir un tab directo: `#interes`, `#apalancamiento`, `#reloj`, `#equity`, `#journal`, `#calendario`, `#noticias`, `#mundo`, `#etf`, `#liquidaciones`.
 
 ## Archivos
 - `site/index.html`: la barra de tabs. Cada tab carga su página en un iframe. El botón "Abrir aparte ↗" abre el tab actual en otra pestaña.
