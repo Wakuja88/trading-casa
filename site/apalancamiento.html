@@ -78,7 +78,7 @@ td.w{color:var(--win)} td.l{color:var(--loss)}
 <body>
 <main>
   <h1>¿Cuánto se tiene que mover el precio?</h1>
-  <p class="sub">Tu margen es tu riesgo: si te liquidan, pierdes el margen y nada más. Pon cuánto quieres ganar, cuánto margen metes y el apalancamiento, y te digo el movimiento para tu meta y dónde te liquidan.</p>
+  <p class="sub">Tu margen es tu riesgo: si te liquidan, pierdes el margen más la comisión de entrada. Pon cuánto quieres ganar, cuánto margen metes y el apalancamiento, y te digo el movimiento para tu meta y dónde te liquidan.</p>
 
   <div class="grid">
     <section class="panel" aria-label="Datos">
@@ -216,7 +216,7 @@ function render(){
   $('oM').textContent=usd(M)+' ('+pct(M/A)+')';
   $('oN').textContent=usd0(r.N);
   $('oPL').textContent='+'+usd(G)+' / −'+usd(M+r.entryFee);
-  $('oRR').textContent='1 : '+(G/M).toFixed(2);
+  $('oRR').textContent='1 : '+(G/(M+r.entryFee)).toFixed(2);
   $('oFee').textContent=usd(r.costTp);
 
   const alerts=[];
